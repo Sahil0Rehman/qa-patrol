@@ -8,7 +8,7 @@ export const EXIT = {
 
 export type CheckStatus = 'pass' | 'fail' | 'skip';
 
-export type Suite = 'health' | 'page' | 'api' | 'flow' | 'signal';
+export type Suite = 'health' | 'signin' | 'page' | 'api' | 'flow' | 'signal';
 
 /** See PLAN.md section 6.2. */
 export type FailureKind =
@@ -22,7 +22,7 @@ export type FailureKind =
 
 export interface RequestInfo {
   method: string;
-  /** Path only, never the full URL, so reports stay free of hostnames. */
+  /** Path or route template only, never the full URL, so reports stay free of hostnames. */
   path: string;
   status?: number;
 }
@@ -34,14 +34,20 @@ export interface Failure {
 }
 
 export interface CheckResult {
-  /** Stable id, for example "health" or "page:orders:viewer". */
+  /** Stable id, for example "health", "page:orders:viewer" or "api:admin:GET /api/orders". */
   id: string;
   suite: Suite;
+  role?: string;
   status: CheckStatus;
   durationMs: number;
   attempts: number;
   detail: string;
+  /** The failure that decides the check's outcome. */
   failure?: Failure;
+  /** Everything else noticed during the check (more failing calls, script errors, blocked writes). */
+  observations?: Failure[];
+  /** Failure screenshot, relative to the run folder. */
+  screenshot?: string;
 }
 
 export type Outcome = 'pass' | 'failures' | 'environment-unavailable';

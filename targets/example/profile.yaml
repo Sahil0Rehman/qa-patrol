@@ -3,6 +3,9 @@
 name: example
 baseUrl: http://127.0.0.1:4510
 
+# The demo credentials are public on purpose. Real targets point envFile at a git-ignored .env.
+envFile: example.env
+
 health:
   path: /api/health
   retryForMs: 0              # demo: give up at once. Real targets keep the 5-minute default.
@@ -13,10 +16,13 @@ deploy:
   versionUrl: /api/version
 
 auth:
-  type: form
   loginPath: /login
+  fields:
+    username: "#username"
+    password: "#password"
+    submit: "button[type=submit]"
   roles:
-    admin: { userEnv: QAP_EXAMPLE_ADMIN_USER, passwordEnv: QAP_EXAMPLE_ADMIN_PASSWORD }
+    admin: { userEnv: QAP_EXAMPLE_ADMIN_USER, passwordEnv: QAP_EXAMPLE_ADMIN_PASSWORD, admin: true }
     viewer: { userEnv: QAP_EXAMPLE_VIEWER_USER, passwordEnv: QAP_EXAMPLE_VIEWER_PASSWORD }
 
 pages:
@@ -25,6 +31,9 @@ pages:
   - { id: settings, path: /settings, expect: "#settings", roles: [admin] }
 
 errorTexts: ["Something went wrong"]
+
+pageSweep:
+  settleMs: 500
 
 api:
   allow:
@@ -38,6 +47,9 @@ api:
     - POST /api/page-views
   adminOnly:
     - GET /api/settings
+
+limits:
+  requestsPerSecond: 10
 
 tracker:
   type: file

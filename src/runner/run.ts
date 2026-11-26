@@ -1,27 +1,49 @@
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import type { Browser } from 'playwright';
+import { signInRole, type RoleSession } from '../auth/sign-in.js';
+import { launchBrowser } from '../browser.js';
+import { sweepApi } from '../checks/api-sweep.js';
+import { sweepPages } from '../checks/page-sweep.js';
 import type { Profile } from '../config/schema.js';
 import { writeReport } from '../report/write.js';
 import { exitCodeFor, type CheckResult, type Outcome, type RunReport } from '../results.js';
+import { RateLimiter } from '../util/rate-limit.js';
 import { makeRunId } from '../util/run-id.js';
 import { VERSION } from '../version.js';
 import { checkHealth, realClock, type Clock } from './health.js';
+
+export type SweepName = 'pages' | 'api';
+export const SWEEPS: readonly SweepName[] = ['pages', 'api'];
 
 export interface RunOptions {
   outDir: string;
   log?: (line: string) => void;
   clock?: Clock;
+  /** Sweeps after the health gate and sign-in (default: all). */
+  suites?: readonly SweepName[];
+  /** Only pages and API routes whose id or path contains this text. */
+  only?: string;
+  headed?: boolean;
+  env?: NodeJS.ProcessEnv;
+  signInRetryDelayMs?: number;
 }
 
 export interface RunResult {
   report: RunReport;
   reportPath: string;
+  htmlPath: string;
   exitCode: number;
 }
 
 export async function run(profile: Profile, options: RunOptions): Promise<RunResult> {
   const log = options.log ?? ((line: string) => console.log(line));
   const clock = options.clock ?? realClock;
+  const suites = options.suites ?? SWEEPS;
   const startedAt = new Date();
   const runId = makeRunId(startedAt);
+  const runDir = path.join(options.outDir, 'runs', runId);
+  await mkdir(path.join(runDir, 'screens'), { recursive: true });
   const results: CheckResult[] = [];
 
   log(`QA Patrol ${VERSION} · target "${profile.name}" · run ${runId}`);
@@ -34,8 +56,31 @@ export async function run(profile: Profile, options: RunOptions): Promise<RunRes
   if (health.status === 'fail') {
     outcome = 'environment-unavailable';
   } else {
-    // Phase 1 adds the sign-in, page sweep and API sweep suites here.
-    outcome = results.some((r) => r.status === 'fail') ? 'failures' : 'pass';
+    const wantPages = suites.includes('pages') && profile.pages.length > 0;
+    const wantApi = suites.includes('api') && profile.api.allow.length > 0;
+    let signedIn = true;
+    if (wantPages || wantApi) {
+      const browser = await launchBrowser(options.headed);
+      try {
+        const sessions = await signInAll(browser, profile, runDir, results, log, options);
+        signedIn = sessions.length > 0;
+        if (signedIn && wantPages) {
+          const pageResults = await sweepPages(browser, profile, sessions, { runDir, only: options.only });
+          results.push(...pageResults);
+          logSuite('Pages', pageResults, log);
+        }
+        if (signedIn && wantApi) {
+          const limiter = new RateLimiter(profile.limits.requestsPerSecond, clock);
+          const apiResults = await sweepApi(profile, sessions, { only: options.only, limiter });
+          results.push(...apiResults);
+          logSuite('API', apiResults, log);
+        }
+      } finally {
+        await browser.close();
+      }
+    }
+    // No role could sign in: the environment is unusable, like a failed health gate.
+    outcome = !signedIn ? 'environment-unavailable' : results.some((r) => r.status === 'fail') ? 'failures' : 'pass';
   }
 
   const finishedAt = new Date();
@@ -56,15 +101,48 @@ export async function run(profile: Profile, options: RunOptions): Promise<RunRes
     results,
   };
 
-  const reportPath = await writeReport(report, options.outDir);
+  const paths = await writeReport(report, runDir);
   const { passed, failed, skipped } = report.summary;
   const label = outcome === 'environment-unavailable' ? 'environment unavailable, other checks skipped' : outcome;
-  log(`Result: ${label} · ${passed} passed, ${failed} failed, ${skipped} skipped · ${reportPath}`);
+  log(`Result: ${label} · ${passed} passed, ${failed} failed, ${skipped} skipped · ${paths.html}`);
 
-  return { report, reportPath, exitCode: exitCodeFor(outcome) };
+  return { report, reportPath: paths.json, htmlPath: paths.html, exitCode: exitCodeFor(outcome) };
+}
+
+/** Signs in every role. With no role marked admin, the first role counts as the admin. */
+async function signInAll(
+  browser: Browser,
+  profile: Profile,
+  runDir: string,
+  results: CheckResult[],
+  log: (line: string) => void,
+  options: RunOptions,
+): Promise<RoleSession[]> {
+  if (!profile.auth) return [{ role: 'anonymous', admin: false, headers: {} }];
+  const roles = Object.entries(profile.auth.roles);
+  const anyAdmin = roles.some(([, config]) => config.admin);
+  const sessions: RoleSession[] = [];
+  for (const [index, [role]] of roles.entries()) {
+    const { result, session } = await signInRole(browser, profile, role, {
+      runDir,
+      env: options.env,
+      retryDelayMs: options.signInRetryDelayMs,
+    });
+    results.push(result);
+    log(formatResult(result));
+    if (session) sessions.push(anyAdmin ? session : { ...session, admin: index === 0 });
+  }
+  return sessions;
+}
+
+function logSuite(title: string, results: CheckResult[], log: (line: string) => void): void {
+  const failed = results.filter((r) => r.status === 'fail');
+  const skipped = results.filter((r) => r.status === 'skip').length;
+  const passed = results.length - failed.length - skipped;
+  log(`${title}: ${results.length} checks · ${passed} passed · ${failed.length} failed${skipped ? ` · ${skipped} skipped` : ''}`);
+  for (const result of failed) log(formatResult(result));
 }
 
 function formatResult(result: CheckResult): string {
-  const status = result.status.toUpperCase().padEnd(4);
-  return `  ${status}  ${result.id.padEnd(8)}  ${result.detail}`;
+  return `  ${result.status.toUpperCase().padEnd(4)}  ${result.id.padEnd(8)}  ${result.detail}`;
 }
