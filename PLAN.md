@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Plan v0.2, 26 Nov 2026. Phase 0 in progress |
+| Status | Plan v0.2, 26 Nov 2026. Phase 0 done (v0.1.0). Phase 1 built; tuning against the first real target |
 | First ticket tracker | Azure DevOps Boards |
 | Language | TypeScript on Node.js 22+ |
 | License | MIT |
@@ -353,6 +353,8 @@ writer:
   dailyTokenCap: 20000
 ```
 
+Since phase 1, profiles also take `envFile` (credentials from a git-ignored file), `vars` (values for `{placeholders}` such as `/{tenant}/findings`), sign-in `fields` and `captureHeaders`, a `pageSweep` block (time budgets, `defaultExpect`, `allowWrites`, `ignoreConsole`, `screenshotMask`) and `api.budgetMs`. `targets/example/profile.yaml` is the reference.
+
 ## 13. Roadmap
 
 Every phase ends with a tagged release pushed to GitHub (`v0.1.0` after phase 0, `v0.2.0` after phase 1, and so on).
@@ -362,7 +364,7 @@ Every phase ends with a tagged release pushed to GitHub (`v0.1.0` after phase 0,
 | Phase | Scope | Done when | Effort (rough) |
 |---|---|---|---|
 | 0. Setup | Repo, CLI skeleton, profile schema, health gate, demo app with switchable planted bugs, Dockerfile and Compose file, CI for the bot | `qa-patrol run --target example` passes against the demo app in CI, and exits with code 2 when the demo app is down | 1–1.5 days |
-| 1. Read-only checks | Sign-in per role, page sweep, API sweep, contract checks, results model, HTML/JSON report | A full sweep of the first real target takes under 15 minutes, with no false failures in 3 runs in a row | 2–3 days |
+| 1. Read-only checks | Sign-in per role, page sweep, API sweep, contract checks, results model, HTML/JSON report. (The response-shape baseline from 5.3 needs the state store, so it moves to phase 2.) | A full sweep of the first real target takes under 15 minutes, with no false failures in 3 runs in a row | 2–3 days |
 | 2. Triage + dry run | Retry, check fingerprints and root-cause keys, grouping, severity, state store, Markdown ticket files | One week of dry runs reviewed: no duplicates, and every ticket understandable without asking | 2 days |
 | 3. Azure DevOps filing | Create, attach, comment, link. Reconciliation, caps, kill switch, draft mode | Two weeks live in draft mode, with under 10% of tickets closed as "not a bug" | 1–2 days |
 | 4. Scheduling | Scheduled task, deploy watcher, run lock, running from the Docker image | Two weeks running unattended | 1–2 days |

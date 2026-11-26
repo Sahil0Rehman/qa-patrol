@@ -2,7 +2,16 @@
 
 An autonomous QA agent that tests a live web application (UI and API) on a schedule or after each deploy, triages what fails, and files clear, de-duplicated bug tickets. A run where everything passes uses no AI tokens.
 
-> **Status: phase 0 of the [plan](PLAN.md).** Project setup, target profiles, the health gate, the run report and a demo app with planted bugs. Sign-in, page and API checks come in phase 1.
+> **Status: phase 1 of the [plan](PLAN.md).** Health gate, sign-in per role, page sweep, API sweep and an HTML report. Triage and tickets come in phase 2.
+
+## What a run checks
+
+1. **Health gate:** the health URL must answer 2xx. If it doesn't, the run stops as "environment unavailable" instead of reporting every page as broken.
+2. **Sign-in:** each role signs in through the real login form. A refused login is not retried, so a wrong password can't lock the account.
+3. **Page sweep:** every page, as every role allowed to see it. A page fails on a 5xx from any call it makes, a script error, a visible error message, a missing expected element, a slow load, or a write it sends while loading. In read-only mode those writes are blocked, so the app's data never changes.
+4. **API sweep:** every allowlisted `GET` route, as every role, rate-limited. It also checks that an unknown id gets a 4xx (not a 500) and that a non-admin role is refused on admin-only routes.
+
+Every run writes `report.json` and `report.html` (failures first, with screenshots) to `out/runs/<run id>/`.
 
 ## Try it
 
@@ -10,14 +19,15 @@ Needs Node.js 22 or later.
 
 ```bash
 npm install
+npx playwright install chromium           # once
 npm run demo                              # demo app on http://127.0.0.1:4510
 npm run patrol -- run --target example    # in a second terminal
 ```
 
-Switch on planted bugs to see failures. With `down`, the run stops with exit code 2:
+Switch on planted bugs to see failures, for example:
 
 ```bash
-DEMO_BUGS=down npm run demo               # PowerShell: $env:DEMO_BUGS="down"; npm run demo
+DEMO_BUGS=orders-500,viewer-leak npm run demo   # PowerShell: $env:DEMO_BUGS="orders-500,viewer-leak"; npm run demo
 ```
 
 Or run the whole demo in Docker:
@@ -30,21 +40,31 @@ docker compose up --build --abort-on-container-exit --exit-code-from patrol
 
 | Command | What it does |
 |---|---|
-| `qa-patrol run --target <name>` | Runs the checks in `targets/<name>/profile.yaml` and writes `out/runs/<run id>/report.json` |
+| `qa-patrol run --target <name>` | Runs the checks in `targets/<name>/profile.yaml` |
 | `qa-patrol run --profile <file>` | Same, with a profile file from anywhere |
 | `qa-patrol validate --target <name>` | Checks a profile without running anything, and lists missing environment variables |
 
-`--base-url <url>` overrides the profile's base URL, and `--out <dir>` changes the output folder.
+Options for `run`:
+
+| Option | Meaning |
+|---|---|
+| `--base-url <url>` | Use another base URL than the profile's |
+| `--var name=value` | Set a profile variable, for example `--var tenant=acme` (repeatable) |
+| `--suite pages,api` | Choose what runs after the health gate; `--suite health` runs the gate alone |
+| `--only <text>` | Only pages and API routes whose id or path contains the text |
+| `--headed` | Show the browser window |
+| `--out <dir>` | Output folder (default `out`) |
 
 Exit codes: `0` all checks passed, `1` failures found, `2` environment unavailable, `3` configuration or usage error.
 
 ## Target profiles
 
-A profile describes one application: its URL, health check, roles, pages, API routes and where tickets go. See [`targets/example/profile.yaml`](targets/example/profile.yaml) and PLAN.md section 12.
+A profile describes one application: its URL, health check, sign-in, roles, pages, API routes and where tickets go. See [`targets/example/profile.yaml`](targets/example/profile.yaml) and PLAN.md section 12.
 
 - Real targets go in their own folder under `targets/`. Git ignores everything there except `targets/example/`, so URLs and settings of real environments never reach the repository.
-- Profiles never hold secrets, only the names of the environment variables that do.
-- The API allowlist only accepts `GET` and `HEAD` routes, so a sweep can't change data.
+- Profiles never hold secrets, only the names of the environment variables that do. `envFile: .env` loads them from a git-ignored file next to the profile; variables already set in the shell win.
+- `{placeholders}` such as `/{tenant}/findings` are filled from `vars`, or from `--var` on the command line, so one profile can serve several environments.
+- The API allowlist only accepts `GET` and `HEAD` routes, and `api.deny` patterns (`GET /api/*export*`) keep risky routes out even if someone adds them.
 
 ## Demo app
 
@@ -64,7 +84,7 @@ A profile describes one application: its URL, health check, roles, pages, API ro
 
 ```bash
 npm run typecheck
-npm test
+npm test          # unit tests, plus browser runs against the demo app
 npm run build
 ```
 
