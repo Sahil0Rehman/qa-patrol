@@ -1,0 +1,47 @@
+# Public example target: the demo app in examples/demo-app (start it with `npm run demo`).
+# Real targets live in their own folder under targets/, which git ignores.
+name: example
+baseUrl: http://127.0.0.1:4510
+
+health:
+  path: /api/health
+  retryForMs: 0              # demo: give up at once. Real targets keep the 5-minute default.
+
+mode: read-only
+
+deploy:
+  versionUrl: /api/version
+
+auth:
+  type: form
+  loginPath: /login
+  roles:
+    admin: { userEnv: QAP_EXAMPLE_ADMIN_USER, passwordEnv: QAP_EXAMPLE_ADMIN_PASSWORD }
+    viewer: { userEnv: QAP_EXAMPLE_VIEWER_USER, passwordEnv: QAP_EXAMPLE_VIEWER_PASSWORD }
+
+pages:
+  - { id: dashboard, path: /dashboard, expect: "#orders-widget" }
+  - { id: orders, path: /orders, expect: "#orders" }
+  - { id: settings, path: /settings, expect: "#settings", roles: [admin] }
+
+errorTexts: ["Something went wrong"]
+
+api:
+  allow:
+    - GET /api/orders
+    - GET /api/orders/:id
+    - GET /api/settings
+  params:
+    id: { from: "GET /api/orders", path: "items[0].id" }
+  deny:
+    - GET /api/exports/*
+    - POST /api/page-views
+  adminOnly:
+    - GET /api/settings
+
+tracker:
+  type: file
+  dir: out/tickets
+
+writer:
+  provider: none
