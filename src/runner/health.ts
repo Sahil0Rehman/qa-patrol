@@ -1,4 +1,7 @@
 import type { CheckResult, Failure } from '../results.js';
+import { realClock, type Clock } from '../util/clock.js';
+
+export { realClock, type Clock };
 
 export interface HealthOptions {
   baseUrl: string;
@@ -8,17 +11,6 @@ export interface HealthOptions {
   retryForMs: number;
   retryEveryMs: number;
 }
-
-/** Injectable for tests, so retry windows don't need real waiting. */
-export interface Clock {
-  now(): number;
-  sleep(ms: number): Promise<void>;
-}
-
-export const realClock: Clock = {
-  now: () => Date.now(),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-};
 
 /**
  * Health gate (PLAN.md 5.1): the app must answer its health URL with 2xx.
