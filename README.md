@@ -69,3 +69,7 @@ npm run build
 ```
 
 On Windows, `npm test` goes through `scripts/vitest.mjs`, which works around Vitest failing in folders whose drive letter is lowercase (`c:\`).
+
+## License
+
+[MIT](LICENSE)

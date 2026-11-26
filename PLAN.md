@@ -7,7 +7,7 @@
 | Status | Plan v0.2, 26 Nov 2026. Phase 0 in progress |
 | First ticket tracker | Azure DevOps Boards |
 | Language | TypeScript on Node.js 22+ |
-| License | To decide (MIT suggested) |
+| License | MIT |
 
 ---
 
@@ -419,7 +419,7 @@ Every phase ends with a tagged release pushed to GitHub (`v0.1.0` after phase 0,
 5. **Where it runs:** a scheduled task on a workstation first, later a pipeline agent that can reach QA.
 6. **Schedule:** for example an hourly smoke run, a full run after each deploy, and the nightly sweeper.
 7. **AI provider:** decide after phase 3, with real tickets to compare.
-8. **Repository:** public or private, and which license.
+8. **Repository:** decided 26 Nov 2026: private for now, MIT license. Going public is a separate decision.
 
 ## 18. Later ideas (not in the MVP)
 
