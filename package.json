@@ -1,0 +1,34 @@
+{
+  "name": "qa-patrol",
+  "version": "0.1.0",
+  "description": "An autonomous QA agent that tests a live web app (UI and API), triages failures and files de-duplicated bug tickets.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "qa-patrol": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node scripts/vitest.mjs run",
+    "patrol": "tsx src/cli.ts",
+    "demo": "tsx examples/demo-app/main.ts"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+out/
+coverage/
+playwright-report/
+test-results/
+*.db
+*.sqlite
+*.log
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Real targets stay private: only the public example profile is committed.
+targets/*
+!targets/example/
+*.local.yaml
