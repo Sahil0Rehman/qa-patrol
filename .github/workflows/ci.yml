@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Patrol run against the demo app (expect exit 0)
+        run: |
+          PORT=4510 node --import tsx examples/demo-app/main.ts &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:4510/api/health && break; sleep 1; done
+          node dist/cli.js run --target example
+
+      - name: Patrol run against a demo app that is down (expect exit 2)
+        run: |
+          PORT=4511 DEMO_BUGS=down node --import tsx examples/demo-app/main.ts &
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:4511/api/health && break; sleep 1; done
+          set +e
+          node dist/cli.js run --target example --base-url http://127.0.0.1:4511
+          code=$?
+          set -e
+          test "$code" -eq 2
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Demo in Docker Compose (expect exit 0)
+        run: docker compose up --build --abort-on-container-exit --exit-code-from patrol
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

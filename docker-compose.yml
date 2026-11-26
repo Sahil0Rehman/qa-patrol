@@ -1,0 +1,33 @@
+# Demo: starts the demo app, then makes one patrol run against it.
+#   docker compose up --build --abort-on-container-exit --exit-code-from patrol
+# Switch on planted bugs with DEMO_BUGS, for example DEMO_BUGS=down (the run then exits with 2).
+services:
+  demo-app:
+    build:
+      context: .
+      target: dev
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}
+    command: ["node", "--import", "tsx", "examples/demo-app/main.ts"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4510"
+      DEMO_BUGS: ${DEMO_BUGS:-}
+    healthcheck:
+      # Any HTTP answer counts: with DEMO_BUGS=down the app is up but answers 503.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4510/api/health').then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  patrol:
+    build:
+      context: .
+      target: runtime
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-mcr.microsoft.com/playwright:v1.63.0-noble}
+        RUN_USER: ${RUN_USER:-pwuser}
+    command: ["run", "--target", "example", "--base-url", "http://demo-app:4510"]
+    depends_on:
+      demo-app:
+        condition: service_healthy

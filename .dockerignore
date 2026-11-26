@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+out
+coverage
+.env
+.env.*
+targets/*
+!targets/example
