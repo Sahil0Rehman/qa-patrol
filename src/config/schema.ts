@@ -56,7 +56,8 @@ const DEFAULT_FIELDS = {
 
 const fileTracker = z.strictObject({
   type: z.literal('file'),
-  dir: z.string().min(1).default('out/tickets'),
+  /** Relative to the output folder; tickets go to <out>/<dir>/<target>/. */
+  dir: z.string().min(1).default('tickets'),
 });
 
 const azureDevOpsTracker = z.strictObject({
@@ -170,7 +171,7 @@ export const ProfileSchema = z
       .default({ requestsPerSecond: 3, browsers: 1, newTicketsPerRun: 5 }),
     tracker: z
       .discriminatedUnion('type', [fileTracker, azureDevOpsTracker])
-      .default({ type: 'file', dir: 'out/tickets' }),
+      .default({ type: 'file', dir: 'tickets' }),
     writer: z
       .strictObject({
         provider: z.enum(['none', 'local', 'anthropic', 'openai']).default('none'),

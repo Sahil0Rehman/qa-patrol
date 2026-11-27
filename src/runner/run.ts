@@ -7,7 +7,11 @@ import { sweepApi } from '../checks/api-sweep.js';
 import { sweepPages } from '../checks/page-sweep.js';
 import type { Profile } from '../config/schema.js';
 import { writeReport } from '../report/write.js';
-import { exitCodeFor, type CheckResult, type Outcome, type RunReport } from '../results.js';
+import { exitCodeFor, type CheckResult, type IssueAction, type Outcome, type RunReport } from '../results.js';
+import { loadState, saveState } from '../state/store.js';
+import { createTracker } from '../trackers/index.js';
+import { loadSuppressions } from '../triage/suppress.js';
+import { triage } from '../triage/triage.js';
 import { RateLimiter } from '../util/rate-limit.js';
 import { makeRunId } from '../util/run-id.js';
 import { VERSION } from '../version.js';
@@ -27,6 +31,12 @@ export interface RunOptions {
   headed?: boolean;
   env?: NodeJS.ProcessEnv;
   signInRetryDelayMs?: number;
+  /** Folder of the profile, for its suppress.yaml. */
+  profileDir?: string;
+  /** False writes no tickets or comments (default: on, unless QAP_FILING=off). */
+  filing?: boolean;
+  /** Clock for triage (tests move it to the next day). */
+  now?: Date;
 }
 
 export interface RunResult {
@@ -101,6 +111,26 @@ export async function run(profile: Profile, options: RunOptions): Promise<RunRes
     results,
   };
 
+  // Phase 2: group by root cause, update the run history, and file, comment or wait.
+  const statePath = path.join(options.outDir, 'state', `${profile.name}.json`);
+  const state = await loadState(statePath, profile.name);
+  const choice = createTracker(profile, options.outDir);
+  const suppressions = options.profileDir ? await loadSuppressions(path.join(options.profileDir, 'suppress.yaml')) : [];
+  const triaged = await triage({
+    report,
+    state,
+    ...(choice.tracker ? { tracker: choice.tracker } : {}),
+    filing: options.filing ?? (options.env ?? process.env).QAP_FILING !== 'off',
+    maxNewTickets: profile.limits.newTicketsPerRun,
+    tags: choice.tags,
+    suppressions,
+    ...(options.now ? { now: options.now } : {}),
+  });
+  await saveState(statePath, state);
+  report.issues = triaged.issues;
+  report.notes = [...(choice.note ? [choice.note] : []), ...triaged.notes];
+  logIssues(report, log);
+
   const paths = await writeReport(report, runDir);
   const { passed, failed, skipped } = report.summary;
   const label = outcome === 'environment-unavailable' ? 'environment unavailable, other checks skipped' : outcome;
@@ -141,6 +171,32 @@ function logSuite(title: string, results: CheckResult[], log: (line: string) => 
   const passed = results.length - failed.length - skipped;
   log(`${title}: ${results.length} checks · ${passed} passed · ${failed.length} failed${skipped ? ` · ${skipped} skipped` : ''}`);
   for (const result of failed) log(formatResult(result));
+}
+
+const ACTION_LABEL: Record<IssueAction, string> = {
+  filed: 'filed',
+  commented: 'seen again',
+  known: 'known',
+  waiting: 'waiting',
+  'over-cap': 'over cap',
+  suppressed: 'suppressed',
+  'report-only': 'check?',
+  flaky: 'flaky',
+  'not-filed': 'not filed',
+};
+
+function logIssues(report: RunReport, log: (line: string) => void): void {
+  const issues = report.issues ?? [];
+  if (issues.length > 0) {
+    const counts = new Map<string, number>();
+    for (const issue of issues) counts.set(ACTION_LABEL[issue.action], (counts.get(ACTION_LABEL[issue.action]) ?? 0) + 1);
+    log(`Triage: ${issues.length} issue(s) · ${[...counts].map(([label, n]) => `${n} ${label}`).join(' · ')}`);
+    for (const issue of issues) {
+      const ticket = issue.ticket ? ` -> ${issue.ticket.id}` : '';
+      log(`  ${issue.severity}  ${ACTION_LABEL[issue.action].padEnd(10)}  ${issue.title.replace(/^\[QA Patrol\] /, '')}${ticket}`);
+    }
+  }
+  for (const note of report.notes ?? []) log(`  note: ${note}`);
 }
 
 function formatResult(result: CheckResult): string {

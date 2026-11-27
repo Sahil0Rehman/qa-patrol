@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import path from 'node:path';
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import { loadProfile, missingSecrets, profilePathFor, ProfileError } from './config/load.js';
 import { EXIT } from './results.js';
@@ -64,18 +65,29 @@ program
   .option('--suite <names>', `what to run after the health gate, comma-separated: ${SWEEPS.join(',')}, or health for the gate alone`, parseSuites)
   .option('--only <text>', 'only pages and API routes whose id or path contains this text')
   .option('--headed', 'show the browser window')
+  .option('--no-tickets', 'decide what to file, but write no tickets or comments (same as QAP_FILING=off)')
   .option('-o, --out <dir>', 'output folder', 'out')
   .action(
     async (
-      options: TargetOptions & { baseUrl?: string; suite?: SweepName[]; only?: string; headed?: boolean; out: string },
+      options: TargetOptions & {
+        baseUrl?: string;
+        suite?: SweepName[];
+        only?: string;
+        headed?: boolean;
+        tickets: boolean;
+        out: string;
+      },
     ) => {
-      const profile = await loadProfile(profileFile(options), { vars: options.var });
+      const file = profileFile(options);
+      const profile = await loadProfile(file, { vars: options.var });
       if (options.baseUrl) profile.baseUrl = options.baseUrl;
       const { exitCode } = await run(profile, {
         outDir: options.out,
         suites: options.suite,
         only: options.only,
         headed: options.headed,
+        profileDir: path.dirname(file),
+        ...(options.tickets === false ? { filing: false } : {}),
       });
       process.exitCode = exitCode;
     },

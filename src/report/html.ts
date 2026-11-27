@@ -1,4 +1,4 @@
-import type { CheckResult, RunReport, Suite } from '../results.js';
+import type { CheckResult, IssueAction, RunReport, Suite } from '../results.js';
 import { seconds } from '../util/text.js';
 
 const SUITES: { suite: Suite; title: string }[] = [
@@ -47,15 +47,49 @@ h1{margin:0 0 4px;font-size:22px}h2{font-size:17px;margin:28px 0 8px}.muted{colo
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}code{font-size:13px;word-break:break-all}
 .pill{font-size:12px;font-weight:700}.pill.pass{color:var(--pass)}.pill.fail{color:var(--fail)}.pill.skip{color:var(--skip)}
+.sev-S1{color:var(--fail)}.sev-S2{color:var(--warn)}.sev-S3,.sev-S4{color:var(--muted)}
 ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}img{display:block;margin-top:6px;border:1px solid var(--line);max-width:320px}
 </style></head><body>
 <h1>QA Patrol · ${esc(report.target)}</h1>
 <div class="muted">Run ${esc(report.runId)} · ${esc(report.startedAt)} · ${seconds(report.durationMs)} · mode ${esc(report.mode)} · version ${esc(report.tool.version)}</div>
 <div class="stats"><div><span class="badge ${outcome.tone}">${outcome.label}</span></div>
 <div><b>${report.summary.passed}</b>passed</div><div><b>${report.summary.failed}</b>failed</div><div><b>${report.summary.skipped}</b>skipped</div></div>
+${issuesSection(report)}
 ${sections}
 </body></html>
 `;
+}
+
+const ACTION_TEXT: Record<IssueAction, string> = {
+  filed: 'Ticket filed',
+  commented: 'Seen again (comment added)',
+  known: 'Known, ticket open',
+  waiting: 'New: filed if it fails again',
+  'over-cap': 'Over the ticket cap for this run',
+  suppressed: 'Suppressed',
+  'report-only': 'Check may need an update',
+  flaky: 'Flaky, not filed',
+  'not-filed': 'Not filed',
+};
+
+function issuesSection(report: RunReport): string {
+  const issues = report.issues ?? [];
+  const notes = report.notes ?? [];
+  if (issues.length === 0 && notes.length === 0) return '';
+  const rows = issues
+    .map(
+      (i) =>
+        `<tr><td><span class="pill sev-${i.severity}">${i.severity}</span></td><td>${esc(i.title.replace(/^\[QA Patrol\] /, ''))}` +
+        `<div class="muted"><code>${esc(i.keyHash)}</code> ${esc(i.key)}</div></td>` +
+        `<td>${ACTION_TEXT[i.action]}${i.ticket ? `<div class="muted">${esc(i.ticket.id)}</div>` : ''}${i.note ? `<div class="muted">${esc(i.note)}</div>` : ''}</td>` +
+        `<td>${i.checks.length}</td><td>${i.consecutiveFailingRuns} in a row · ${i.occurrences} total</td></tr>`,
+    )
+    .join('\n');
+  const noteList = notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+  return `<section><h2>Issues <span class="muted">${issues.length} root cause(s)</span></h2>
+${issues.length ? `<table><thead><tr><th>Severity</th><th>Issue</th><th>Status</th><th>Checks</th><th>Runs</th></tr></thead><tbody>
+${rows}
+</tbody></table>` : ''}${noteList}</section>`;
 }
 
 function row(r: CheckResult): string {

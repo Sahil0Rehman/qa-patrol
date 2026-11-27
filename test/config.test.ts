@@ -16,7 +16,7 @@ describe('target profile', () => {
     expect(profile.name).toBe('example');
     expect(profile.mode).toBe('read-only');
     expect(profile.health.path).toBe('/api/health');
-    expect(profile.tracker).toEqual({ type: 'file', dir: 'out/tickets' });
+    expect(profile.tracker).toEqual({ type: 'file', dir: 'tickets' });
     expect(profile.pages.map((p) => p.id)).toEqual(['dashboard', 'orders', 'settings']);
   });
 
