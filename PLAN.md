@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Plan v0.2, 26 Nov 2026. Phase 0 done (v0.1.0). Phase 1 built; tuning against the first real target |
+| Status | Plan v0.2. Phases 0–2 done (v0.1.0, v0.2.0, v0.3.0, 26–27 Nov 2026). Phase 1 still needs its three clean runs against the first real target |
 | First ticket tracker | Azure DevOps Boards |
 | Language | TypeScript on Node.js 22+ |
 | License | MIT |
@@ -76,7 +76,7 @@ flowchart LR
 | Target profile | Private YAML: URLs, roles, pages, API allowlist, flows, sandbox, tracker settings. Secrets come from the environment |
 | Check suites | Page sweep, API sweep, feature flows, end-to-end signals (section 5) |
 | Triage and investigation | Retry, normalize, compute check fingerprints and root-cause keys, group, compare with history and deploys, run follow-up probes, set severity and confidence, decide what happens to the ticket (section 6) |
-| State store | SQLite: runs, results, root-cause-key-to-ticket map, flaky-check history, deploys seen, token use, and an audit log of every action |
+| State store | A JSON file per target (SQLite once history grows or it runs as a service): runs, root-cause-key-to-ticket map, flaky-check history, later deploys seen, token use and an audit log |
 | Ticket writer | Template by default. Optionally an AI model turns a new failure into a readable title and summary (section 8) |
 | Tracker adapter | Azure DevOps first, a file adapter for dry runs, GitHub Issues and Jira later |
 | Run report | HTML + JSON summary of every run. The exit code tells a pipeline whether the run passed |
@@ -265,7 +265,7 @@ interface TicketWriter {
 | Language and runtime | TypeScript, Node.js 22+ |
 | Browser and API testing | Playwright (browser + `APIRequestContext`) |
 | Config and response validation | YAML + zod |
-| State store | SQLite (`better-sqlite3`) |
+| State store | JSON file per target, written atomically (SQLite later if needed) |
 | CLI and output | commander, console output plus a JSON run report (pino if it later runs as a service) |
 | Tests for the bot itself | vitest, msw (mocked tracker API) |
 | Packaging | Docker image based on the official Playwright image, plus a Compose file for the demo, from phase 0 |
@@ -364,7 +364,7 @@ Every phase ends with a tagged release pushed to GitHub (`v0.1.0` after phase 0,
 | Phase | Scope | Done when | Effort (rough) |
 |---|---|---|---|
 | 0. Setup | Repo, CLI skeleton, profile schema, health gate, demo app with switchable planted bugs, Dockerfile and Compose file, CI for the bot | `qa-patrol run --target example` passes against the demo app in CI, and exits with code 2 when the demo app is down | 1–1.5 days |
-| 1. Read-only checks | Sign-in per role, page sweep, API sweep, contract checks, results model, HTML/JSON report. (The response-shape baseline from 5.3 needs the state store, so it moves to phase 2.) | A full sweep of the first real target takes under 15 minutes, with no false failures in 3 runs in a row | 2–3 days |
+| 1. Read-only checks | Sign-in per role, page sweep, API sweep, contract checks, results model, HTML/JSON report. (The response-shape baseline from 5.3 moves to phase 5, next to the deploy comparison.) | A full sweep of the first real target takes under 15 minutes, with no false failures in 3 runs in a row | 2–3 days |
 | 2. Triage + dry run | Retry, check fingerprints and root-cause keys, grouping, severity, state store, Markdown ticket files | One week of dry runs reviewed: no duplicates, and every ticket understandable without asking | 2 days |
 | 3. Azure DevOps filing | Create, attach, comment, link. Reconciliation, caps, kill switch, draft mode | Two weeks live in draft mode, with under 10% of tickets closed as "not a bug" | 1–2 days |
 | 4. Scheduling | Scheduled task, deploy watcher, run lock, running from the Docker image | Two weeks running unattended | 1–2 days |
