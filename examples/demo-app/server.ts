@@ -15,6 +15,7 @@ export const BUGS = {
   'viewer-leak': 'the viewer role can read GET /api/settings (should get 403)',
   'console-error': 'the Dashboard page throws a script error',
   'slow-orders': 'GET /api/orders takes 3 seconds',
+  'flaky-orders': 'GET /api/orders fails with 500 on every other call',
   'write-on-load': 'the Dashboard page sends a POST as soon as it opens',
 } as const;
 
@@ -72,6 +73,7 @@ export function createDemoApp(options: DemoOptions = {}): { server: Server; stat
   const version = options.version ?? '1.0.0';
   const sessions = new Map<string, { user: string; role: Role }>();
   const stats: DemoStats = { exports: 0, pageViews: 0 };
+  let ordersCalls = 0;
 
   const server = createServer((req, res) => {
     handle(req, res).catch(() => {
@@ -126,6 +128,7 @@ export function createDemoApp(options: DemoOptions = {}): { server: Server; stat
     if (route === 'GET /api/orders') {
       if (bugs.has('slow-orders')) await delay(3000);
       if (bugs.has('orders-500')) return json(res, 500, { error: 'internal error' });
+      if (bugs.has('flaky-orders') && ++ordersCalls % 2 === 1) return json(res, 500, { error: 'temporary failure' });
       return json(res, 200, { items: ORDERS });
     }
 

@@ -210,6 +210,6 @@ function failed(id: string, role: string, durationMs: number, attempts: number, 
     durationMs,
     attempts,
     detail: message,
-    failure: { kind: 'assertion', message },
+    failure: { kind: 'assertion', code: 'sign-in', message },
   };
 }

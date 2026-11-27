@@ -4,6 +4,7 @@ import { captureHeaders, type RoleSession } from '../auth/sign-in.js';
 import type { PageSpec, Profile } from '../config/schema.js';
 import type { CheckResult, Failure, RequestInfo } from '../results.js';
 import { describePending, trackNetwork } from '../util/network.js';
+import { withRetry } from './retry.js';
 import { routeMatcher } from '../util/routes.js';
 import { firstLine, mapLimit, matchesOnly, pathOf, safeFileName, seconds } from '../util/text.js';
 
@@ -35,7 +36,7 @@ export async function sweepPages(
     try {
       results.push(
         ...(await mapLimit(pages, profile.limits.browsers, (spec) =>
-          checkPage(context, profile, session.role, spec, options),
+          withRetry(() => checkPage(context, profile, session.role, spec, options)),
         )),
       );
     } finally {
@@ -113,8 +114,8 @@ async function checkPage(
   } catch (err) {
     const message = firstLine(err);
     failure = /timeout/i.test(message)
-      ? { kind: 'timeout', message: `${spec.path} did not load within ${seconds(settings.timeoutMs)}` }
-      : { kind: 'unreachable', message: `${spec.path} could not be opened: ${message}` };
+      ? { kind: 'timeout', code: 'not-loaded', message: `${spec.path} did not load within ${seconds(settings.timeoutMs)}` }
+      : { kind: 'unreachable', code: 'not-loaded', message: `${spec.path} could not be opened: ${message}` };
   }
 
   if (!failure) {
@@ -150,26 +151,29 @@ async function checkPage(
     if (mainStatus !== undefined && mainStatus >= 500) {
       failure = {
         kind: 'http_5xx',
+        code: 'status',
         message: `GET ${spec.path} returned ${mainStatus}`,
         request: { method: 'GET', path: spec.path, status: mainStatus },
       };
     } else if (loginPath && finalPath.startsWith(loginPath) && !spec.path.startsWith(loginPath)) {
-      failure = { kind: 'assertion', message: `sent back to sign-in (${finalPath}): the session was not accepted` };
+      failure = { kind: 'assertion', code: 'redirect-sign-in', message: `sent back to sign-in (${finalPath}): the session was not accepted` };
     } else if (mainStatus !== undefined && mainStatus >= 400) {
       failure = {
         kind: 'assertion',
+        code: 'status',
         message: `GET ${spec.path} returned ${mainStatus}`,
         request: { method: 'GET', path: spec.path, status: mainStatus },
       };
     } else if (firstCall) {
-      failure = { kind: 'http_5xx', message: `${firstCall.method} ${firstCall.path} returned ${firstCall.status}`, request: firstCall };
+      failure = { kind: 'http_5xx', code: 'status', message: `${firstCall.method} ${firstCall.path} returned ${firstCall.status}`, request: firstCall };
     } else if (scriptErrors.length > 0) {
-      failure = { kind: 'script_error', message: `script error: ${scriptErrors[0]}` };
+      failure = { kind: 'script_error', code: 'script-error', message: `script error: ${scriptErrors[0]}` };
     } else if (banners.length > 0) {
-      failure = { kind: 'error_banner', message: `the page shows "${banners[0]}"` };
+      failure = { kind: 'error_banner', code: 'error-text', message: `the page shows "${banners[0]}"` };
     } else if (firstWrite) {
       failure = {
         kind: 'contract',
+        code: 'write-on-load',
         message: `the page sent ${firstWrite.method} ${firstWrite.path} while loading (blocked: read-only mode)`,
         request: firstWrite,
       };
@@ -177,14 +181,15 @@ async function checkPage(
       const stuck = describePending(network, origin, 1);
       failure = {
         kind: 'assertion',
+        code: 'missing-element',
         message:
           `expected element ${expectSelector} did not appear` +
           (stuck.length > 0 ? ` (a request never finished: ${stuck[0]})` : ''),
       };
     } else if (consoleErrors.length > 0) {
-      failure = { kind: 'script_error', message: `console error: ${consoleErrors[0]}` };
+      failure = { kind: 'script_error', code: 'console-error', message: `console error: ${consoleErrors[0]}` };
     } else if (readyMs > settings.budgetMs) {
-      failure = { kind: 'timeout', message: `ready after ${seconds(readyMs)} (budget ${seconds(settings.budgetMs)})` };
+      failure = { kind: 'timeout', code: 'slow', message: `ready after ${seconds(readyMs)} (budget ${seconds(settings.budgetMs)})` };
     }
   }
 
@@ -223,6 +228,7 @@ async function checkPage(
     id,
     suite: 'page',
     role,
+    target: spec.path,
     status: failure ? 'fail' : 'pass',
     durationMs: readyMs,
     attempts: 1,

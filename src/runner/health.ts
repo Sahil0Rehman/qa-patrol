@@ -33,6 +33,7 @@ export async function checkHealth(options: HealthOptions, clock: Clock = realClo
         return {
           id: 'health',
           suite: 'health',
+          target: options.path,
           status: 'pass',
           durationMs: clock.now() - started,
           attempts,
@@ -41,6 +42,7 @@ export async function checkHealth(options: HealthOptions, clock: Clock = realClo
       }
       failure = {
         kind: res.status >= 500 ? 'http_5xx' : 'assertion',
+        code: 'health',
         message: `GET ${options.path} returned ${res.status}`,
         request: { method: 'GET', path: options.path, status: res.status },
       };
@@ -48,6 +50,7 @@ export async function checkHealth(options: HealthOptions, clock: Clock = realClo
       const timedOut = err instanceof Error && err.name === 'TimeoutError';
       failure = {
         kind: timedOut ? 'timeout' : 'unreachable',
+        code: 'health',
         message: timedOut
           ? `GET ${options.path} timed out after ${options.timeoutMs} ms`
           : `GET ${options.path} failed: ${reasonOf(err)}`,
@@ -63,6 +66,7 @@ export async function checkHealth(options: HealthOptions, clock: Clock = realClo
   return {
     id: 'health',
     suite: 'health',
+    target: options.path,
     status: 'fail',
     durationMs: clock.now() - started,
     attempts,
