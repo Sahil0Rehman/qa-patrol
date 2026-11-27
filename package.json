@@ -1,6 +1,6 @@
 {
   "name": "qa-patrol",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An autonomous QA agent that tests a live web app (UI and API), triages failures and files de-duplicated bug tickets.",
   "license": "MIT",
   "type": "module",
